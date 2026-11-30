@@ -284,27 +284,33 @@ def _concept_by_goods() -> dict:
         return {}
 
 
-# 무신사 스탠다드/우먼: 컨셉을 goods-dim과 무관하게 '매장 기준'으로 고정(전 기간 일관, 기간별 변동 제거).
-#   메가스토어 성수·용산 = '기타', 그 외 모든 매장 = '킥스'. (사용자 비즈니스 규칙, 과거 데이터 포함)
-_KICKS_STD_BRANDS = {"무신사 스탠다드", "무신사 스탠다드 우먼"}
+# 스탠다드 계열: 컨셉을 goods-dim과 무관하게 '매장 기준'으로 고정(전 기간 일관, 기간별 변동 제거).
+#   공통: 메가스토어 성수·용산 = '기타'. 그 외 모든 매장 = 브랜드별 아래 값. (사용자 비즈니스 규칙, 과거 포함)
+_STD_STORE_CONCEPT = {
+    "무신사 스탠다드": "킥스",
+    "무신사 스탠다드 우먼": "킥스",
+    "무신사 스탠다드 뷰티": "뷰티",
+}
 _KICKS_MEGA_STORES = {"무신사 메가스토어 성수", "무신사 메가스토어 용산"}
 
 
 def apply_concept(df):
     """goods_no 가진 df에 concept 컬럼 부여(마케팅 컨셉 dim). 미매핑은 '미매핑'.
-       ★무신사 스탠다드/우먼은 goods-dim 무시하고 매장 기준 override:
-         메가스토어 성수·용산=기타, 그 외 매장=킥스 (전 기간 일관, store_name·brand_nm 둘 다 있을 때만)."""
+       ★스탠다드 계열(_STD_STORE_CONCEPT)은 goods-dim 무시하고 매장 기준 override:
+         메가스토어 성수·용산=기타, 그 외 매장=브랜드별 값(스탠다드/우먼=킥스, 뷰티=뷰티).
+         전 기간 일관, store_name·brand_nm 둘 다 있을 때만(판매/판매옵션; 재고 pivot은 자동 skip)."""
     if df is None or "goods_no" not in getattr(df, "columns", []):
         return df
     cm = _concept_by_goods()
     df["concept"] = df["goods_no"].map(cm).fillna("미매핑") if cm else "미매핑"
     cols = getattr(df, "columns", [])
     if "brand_nm" in cols and "store_name" in cols:
-        std = df["brand_nm"].isin(_KICKS_STD_BRANDS)
-        if std.any():
-            mega = df["store_name"].isin(_KICKS_MEGA_STORES)
-            df.loc[std & mega, "concept"] = "기타"
-            df.loc[std & ~mega, "concept"] = "킥스"
+        mega = df["store_name"].isin(_KICKS_MEGA_STORES)
+        for brand, concept in _STD_STORE_CONCEPT.items():
+            bsel = df["brand_nm"] == brand
+            if bsel.any():
+                df.loc[bsel & mega, "concept"] = "기타"
+                df.loc[bsel & ~mega, "concept"] = concept
     return df
 
 
