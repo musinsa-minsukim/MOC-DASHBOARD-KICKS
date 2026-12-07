@@ -91,6 +91,18 @@ export default function Customer({ meta, dark, filters, onPick }: { meta: Meta; 
     f.store.forEach((s) => p.append("store", s));
     return p.toString() ? "?" + p.toString() : "";
   }, [f]);
+  // 국가별 GMV 전용 — custQs(기간·매장·타입) + 브랜드·컨셉(글로벌 고객 캐시가 브랜드×컨셉 그레인)
+  const countryQs = useMemo(() => {
+    const p = new URLSearchParams();
+    if (f.date_from) p.append("date_from", f.date_from);
+    if (f.date_to) p.append("date_to", f.date_to);
+    f.type.forEach((t) => p.append("type", t));
+    f.store.forEach((s) => p.append("store", s));
+    f.brand.forEach((b) => p.append("brand", b));
+    f.brand_ex.forEach((b) => p.append("brand_ex", b));
+    f.concept.forEach((c) => p.append("concept", c));
+    return p.toString() ? "?" + p.toString() : "";
+  }, [f]);
 
   useEffect(() => {
     let alive = true;
@@ -100,7 +112,7 @@ export default function Customer({ meta, dark, filters, onPick }: { meta: Meta; 
       api.trend(qs + (qs ? "&" : "?") + "gran=" + f.gran),
       api.by("store", qs, 100), api.customer(custQs),
       api.aov(qs), api.aov(prevQs),
-      api.footfall(custQs), api.customerCountry(custQs, 15),
+      api.footfall(custQs), api.customerCountry(countryQs, 15),
       api.footfallTrend(custQs + (custQs ? "&" : "?") + "gran=" + f.gran),
     ]).then((res) => {
       if (!alive) return;
@@ -112,7 +124,7 @@ export default function Customer({ meta, dark, filters, onPick }: { meta: Meta; 
       if (failed) setError(failed.reason?.message || "일부 데이터를 불러오지 못했습니다");
     }).finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [qs, prevQs, custQs, f.gran, reloadKey]);
+  }, [qs, prevQs, custQs, countryQs, f.gran, reloadKey]);
 
   const storeRatio = useMemo(() => byStore.map((s) => ({ name: s.name, ratio: s.gmv ? (s.foreign_gmv / s.gmv) * 100 : 0 })), [byStore]);
   const sexPie = useMemo(() => (demo?.sex ?? []).filter((r: any) => r.name !== "기타").map((r: any) => ({ name: r.name, value: r.gmv })), [demo]);
@@ -196,7 +208,7 @@ export default function Customer({ meta, dark, filters, onPick }: { meta: Meta; 
       <h3 className="pt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">글로벌 고객 · 매장 입객 (면세 국적 기준 gross · 온라인 트래픽과 무관)</h3>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card><CardBody>
-          <SectionTitle title="국가별 GMV (글로벌 고객)" sub={country?.available ? `면세 국적 기준 · 상위 ${country.rows.length}개국 / 총 ${country.countries}개국` : "면세 국적 기준"} />
+          <SectionTitle title="국가별 GMV (글로벌 고객)" sub={country?.available ? `면세 국적 기준 · 기간·매장·타입·브랜드·컨셉 반영 · 상위 ${country.rows.length}개국 / 총 ${country.countries}개국` : "면세 국적 기준"} />
           {!country?.available || (country.rows ?? []).length === 0 ? (
             <div className="flex h-[430px] items-center justify-center text-sm text-slate-400">{country && !country.available ? "국가 데이터 준비 중 (다음 갱신 후 표시)" : "데이터 없음"}</div>
           ) : (

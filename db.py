@@ -771,26 +771,55 @@ def fetch_footfall() -> pd.DataFrame:
 
 def fetch_global_customer() -> pd.DataFrame:
     """글로벌 고객 국가별 GMV(면세환급 국적 기준) — ocmp.moss.tax_free_customer.
-       그레인: 일자×매장×국적. gmv=gross(환불 미반영, 국가별 환불귀속 불가), buyers=주문수(distinct order_id).
-       모집단: fetch_sales와 동일(dummy=0, status=50, 오프라인). 커버리지 ≈ 대시보드 외국인의 ~85%."""
+       그레인: 일자×매장×국적×브랜드×컨셉. gmv=gross(환불 미반영, 국가별 환불귀속 불가),
+       buyers=주문수(distinct order_id, 셀 단위). 모집단: fetch_sales와 동일(dummy=0, status=50, 오프라인).
+       ★brand_nm·concept는 fetch_sales와 동일 파이프라인으로 산출(dim_brand + goods master 보강 +
+       apply_concept 매장 override) → 대시보드 브랜드·컨셉 필터값과 정확히 일치. 커버리지 ≈ 외국인의 ~85%.
+       (goods_no 단위로 끌어와 Python에서 브랜드/컨셉 확정 후 브랜드×컨셉으로 재집계 — 전이력 refresh 전용.)"""
     q = ("WITH " + DIM_STORE + r""",
+        dim_brand AS (
+          SELECT cb.com_id, cb.brand AS brand_code, b.brand_nm,
+            CASE c.margin_type WHEN 'FEE' THEN '위탁' WHEN 'WONGA' THEN '매입' ELSE '기타' END AS business_type
+          FROM musinsa.partnerportal.company_brand cb
+          LEFT JOIN musinsa.partnerportal.brand   b ON b.brand  = cb.brand
+          LEFT JOIN musinsa.partnerportal.company c ON c.com_id = cb.com_id
+        ),
         tf AS (SELECT DISTINCT order_id, nationality FROM ocmp.moss.tax_free_customer WHERE nationality IS NOT NULL)
         SELECT CAST(COALESCE(om.transaction_at, om.created_at) AS DATE) AS sales_date,
                ds.store_name, ds.shop_type, tf.nationality,
-               CAST(SUM(oo.order_amount) AS DOUBLE) AS gmv,
-               CAST(COUNT(DISTINCT om.order_id) AS BIGINT) AS buyers
+               COALESCE(br.brand_nm, '(미매칭)')  AS brand_nm,
+               COALESCE(br.business_type, '기타') AS business_type,
+               CAST(oo.goods_no AS BIGINT)        AS goods_no,
+               CAST(om.order_id AS STRING)        AS order_id,
+               CAST(oo.order_amount AS DOUBLE)    AS order_amount
         FROM tf
         JOIN ocmp.moss.order_master om ON CAST(om.order_id AS STRING) = tf.order_id
         JOIN dim_store ds ON ds.shop_no = om.shop_no
         JOIN ocmp.moss.order_option oo ON oo.order_id = om.order_id
+        LEFT JOIN dim_brand br ON br.com_id = oo.company_id AND br.brand_code = oo.brand_id
         WHERE om.dummy_order = 0 AND om.order_status = 50
-        GROUP BY 1, 2, 3, 4
     """)
     d = run_df(q)
     d["sales_date"] = pd.to_datetime(d["sales_date"], errors="coerce")
-    d["gmv"] = pd.to_numeric(d["gmv"], errors="coerce").fillna(0.0)
-    d["buyers"] = pd.to_numeric(d["buyers"], errors="coerce").fillna(0).astype("int64")
-    return d[d["sales_date"].notna()]
+    d = d[d["sales_date"].notna()].copy()
+    d["goods_no"] = pd.to_numeric(d["goods_no"], errors="coerce").fillna(0).astype("int64")
+    d["order_amount"] = pd.to_numeric(d["order_amount"], errors="coerce").fillna(0.0)
+    # 브랜드명 보강 (goods master override) — fetch_sales와 동일 규칙
+    gm = load_goods_master()[["goods_no", "brand_nm"]].rename(columns={"brand_nm": "brand_nm_gm"})
+    d = d.merge(gm, on="goods_no", how="left")
+    d["brand_nm"] = d["brand_nm_gm"].replace("", None).fillna(d["brand_nm"]).fillna("(미매칭)")
+    d = d.drop(columns=["brand_nm_gm"])
+    # concept 부여 (goods_no dim 매핑 + 스탠다드 계열 매장 override) — fetch_sales와 동일
+    d = apply_concept(d)
+    # order_id → 정수 코드(메모리·distinct 속도) 후 브랜드×컨셉으로 재집계
+    d["order_id"] = pd.factorize(d["order_id"])[0]
+    g = (d.groupby(["sales_date", "store_name", "shop_type", "nationality",
+                    "business_type", "brand_nm", "concept"], dropna=False)
+           .agg(gmv=("order_amount", "sum"), buyers=("order_id", "nunique"))
+           .reset_index())
+    g["gmv"] = pd.to_numeric(g["gmv"], errors="coerce").fillna(0.0)
+    g["buyers"] = pd.to_numeric(g["buyers"], errors="coerce").fillna(0).astype("int64")
+    return g
 
 
 def fetch_settlement(since: str | None = None) -> pd.DataFrame:

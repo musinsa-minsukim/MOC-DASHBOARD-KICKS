@@ -1228,9 +1228,29 @@ def footfall_trend(date_from: str | None = None, date_to: str | None = None,
 @app.get("/api/customer/country")
 def customer_country(date_from: str | None = None, date_to: str | None = None,
                      stores: list[str] = Query(default=[], alias="store"), type: list[str] = Query(default=[]),
+                     brand: list[str] = Query(default=[]), brand_ex: list[str] = Query(default=[]),
+                     concept: list[str] = Query(default=[]),
                      limit: int = 20, _: str = Depends(require_user), __: None = Depends(require_ready)):
-    """글로벌 고객 국가별 GMV(면세환급 국적 기준, gross). 기간·매장·매장타입 필터. 캐시 없으면 available=False."""
+    """글로벌 고객 국가별 GMV(면세환급 국적 기준, gross). 기간·매장·매장타입·브랜드·컨셉 필터.
+       브랜드·컨셉은 global_customer 캐시에 brand_nm/concept 열이 있을 때만 적용(재적재 전 구버전 캐시는 자동 skip).
+       캐시 없으면 available=False."""
     w, p = _traffic_where(date_from, date_to, stores, type)
+    # 재적재로 brand_nm/concept 열이 생긴 경우에만 브랜드·컨셉 필터 적용(구버전 캐시 호환)
+    try:
+        cols = set(store.query("SELECT * FROM global_customer LIMIT 0").columns)
+    except Exception:
+        return {"available": False, "rows": [], "total_gmv": 0, "countries": 0}
+    extra, ep = [], []
+    if "brand_nm" in cols:
+        if brand:
+            extra.append(f"brand_nm IN ({','.join(['?'] * len(brand))})"); ep += list(brand)
+        if brand_ex:
+            extra.append(f"brand_nm NOT IN ({','.join(['?'] * len(brand_ex))})"); ep += list(brand_ex)
+    if "concept" in cols and concept:
+        extra.append(f"concept IN ({','.join(['?'] * len(concept))})"); ep += list(concept)
+    if extra:
+        w = (w + " AND " if w else " WHERE ") + " AND ".join(extra)
+        p = p + ep
     try:
         df = store.query(f"SELECT nationality, CAST(sum(gmv) AS DOUBLE) gmv, "
                          f"CAST(sum(buyers) AS DOUBLE) buyers FROM global_customer{w} "
