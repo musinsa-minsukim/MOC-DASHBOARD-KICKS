@@ -769,13 +769,15 @@ def fetch_footfall() -> pd.DataFrame:
     return d[d["sales_date"].notna()]
 
 
-def fetch_global_customer() -> pd.DataFrame:
+def fetch_global_customer(since: str | None = None) -> pd.DataFrame:
     """글로벌 고객 국가별 GMV(면세환급 국적 기준) — ocmp.moss.tax_free_customer.
        그레인: 일자×매장×국적×브랜드×컨셉. gmv=gross(환불 미반영, 국가별 환불귀속 불가),
        buyers=주문수(distinct order_id, 셀 단위). 모집단: fetch_sales와 동일(dummy=0, status=50, 오프라인).
        ★brand_nm·concept는 fetch_sales와 동일 파이프라인으로 산출(dim_brand + goods master 보강 +
        apply_concept 매장 override) → 대시보드 브랜드·컨셉 필터값과 정확히 일치. 커버리지 ≈ 외국인의 ~85%.
-       (goods_no 단위로 끌어와 Python에서 브랜드/컨셉 확정 후 브랜드×컨셉으로 재집계 — 전이력 refresh 전용.)"""
+       (goods_no 단위로 끌어와 Python에서 브랜드/컨셉 확정 후 브랜드×컨셉으로 재집계.)
+       since='YYYY-MM-DD'면 그 날짜 이후 판매분만(증분 윈도우). None=전이력(최초 1회 full). gross라 과거 셀 불변."""
+    ordf = (f"AND CAST(COALESCE(om.transaction_at, om.created_at) AS DATE) >= '{since}'" if since else "")
     q = ("WITH " + DIM_STORE + r""",
         dim_brand AS (
           SELECT cb.com_id, cb.brand AS brand_code, b.brand_nm,
@@ -797,7 +799,7 @@ def fetch_global_customer() -> pd.DataFrame:
         JOIN dim_store ds ON ds.shop_no = om.shop_no
         JOIN ocmp.moss.order_option oo ON oo.order_id = om.order_id
         LEFT JOIN dim_brand br ON br.com_id = oo.company_id AND br.brand_code = oo.brand_id
-        WHERE om.dummy_order = 0 AND om.order_status = 50
+        WHERE om.dummy_order = 0 AND om.order_status = 50 """ + ordf + r"""
     """)
     d = run_df(q)
     d["sales_date"] = pd.to_datetime(d["sales_date"], errors="coerce")

@@ -35,7 +35,6 @@ _SNAPSHOTS = {
     "customer": db.load_customer,
     "target_daily": db.fetch_targets,   # 매장별 일 목표(gspread) — 목표 대비 실적 탭
     "footfall": db.fetch_footfall,             # 매장 입객수(일자×매장) — 구매전환율
-    "global_customer": db.fetch_global_customer,  # 국가별 GMV(일자×매장×국적) — 고객 탭
     "ips": db.fetch_ips,                                # 통합 IPS 브랜드×구분(매입/위탁) — IPS 탭 전용
     "ips_goods": db.fetch_ips_goods,                    # 통합 IPS 상품단위(드릴다운) — IPS 탭 상품 드릴
     # 매장 이동 = SCM-HUB(매입+위탁) 이동 문서 + 브랜드 직납. 입고 지시·이동중·반출 예정·지시일 열을 함께 낸다.
@@ -49,6 +48,9 @@ _INCR_SNAPSHOTS = {
     "settlement": (db.fetch_settlement, 90),          # 순이익(Net Take)·CP 일자×매장×상품 — 판매 탭
     "settlement_option": (db.fetch_settlement_option, 90),  # 정산 상세 일자×매장×상품×옵션 — CSV 전용
     "settlement_daily": (db.fetch_settlement_daily, 90),    # 손익(P&L) 일자×매장×브랜드 — 손익 탭 전용
+    # 국가별 GMV(일자×매장×국적×브랜드×컨셉) — 고객 탭. gross라 과거 셀 불변 → 최근 45일만 재적재.
+    #   (최초 1회 또는 그레인 변경 시 _incremental이 full로 자동 마이그레이션.)
+    "global_customer": (db.fetch_global_customer, 45),
 }
 # readiness(=앱 구동 가능)에서 제외하는 선택 스냅샷: 아직 캐시에 없어도 앱은 정상 동작하고,
 # 다음 full 갱신(mode=full/rebuild) 때 생성되면 자동으로 뷰가 잡힌다(receipts와 동일 취급).
@@ -154,9 +156,15 @@ def _incremental(name: str, fetch_fn, window_days: int, full: bool):
         wm = cur["sales_date"].max().date()
         since = wm - dt.timedelta(days=window_days)
         new = fetch_fn(since.isoformat())                # 최근 window만 재조회
-        keep = cur[cur["sales_date"].dt.date < since]    # window 밖(과거)은 그대로 유지
-        df = pd.concat([keep, new], ignore_index=True)   # window 교체 → 중복 불가
-        mode = f"incremental(since {since})"
+        # 스키마 변경(그레인/열 추가) 감지 — 과거 캐시에 없는 열이 새로 생기면 concat 시 과거행이
+        #   NaN이 되어 그 열 필터가 과거구간에서 깨진다. 이땐 1회성 전량 재빌드로 안전하게 마이그레이션.
+        if set(new.columns) - set(cur.columns):
+            df = fetch_fn(None)
+            mode = "full(schema change)"
+        else:
+            keep = cur[cur["sales_date"].dt.date < since]    # window 밖(과거)은 그대로 유지
+            df = pd.concat([keep, new], ignore_index=True)   # window 교체 → 중복 불가
+            mode = f"incremental(since {since})"
     # 구 parquet(sgn 컬럼 없던 시절)과 증분 concat 시 과거행 sgn=NaN → 전부 주문행이므로 1로 보정.
     #   (과거 날짜 환불행은 window 밖이라 없음. net 소비처는 최근 window만 보므로 영향 없음.
     #    전 기간 정확 net이 필요하면 full 리프레시로 전체 환불행 재적재.)
