@@ -752,15 +752,17 @@ def fetch_targets() -> pd.DataFrame:
     return d[d["sales_date"].notna()]
 
 
-def fetch_footfall() -> pd.DataFrame:
+def fetch_footfall(since: str | None = None) -> pd.DataFrame:
     """매장 입객수(footfall) 일별 — team.sales.retail_editorialshop_visitors_v (오프라인 매장만).
-       그레인: 일자×매장. 구매전환율(=구매건수/입객)에 사용. ⚠️ 온라인 트래픽과 무관."""
+       그레인: 일자×매장. 구매전환율(=구매건수/입객)에 사용. ⚠️ 온라인 트래픽과 무관.
+       since='YYYY-MM-DD'면 그 날짜 이후만(증분 윈도우). None=전이력(최초 1회 full)."""
+    sincef = (f"AND to_date(v.dt,'yyyyMMdd') >= CAST('{since}' AS DATE)" if since else "")
     q = ("WITH " + DIM_STORE + r"""
         SELECT to_date(v.dt, 'yyyyMMdd') AS sales_date, ds.store_name, ds.shop_type,
                CAST(SUM(v.visitors_int) AS BIGINT) AS visitors
         FROM team.sales.retail_editorialshop_visitors_v v
         JOIN dim_store ds ON ds.shop_no = v.shop_no
-        WHERE v.dt IS NOT NULL
+        WHERE v.dt IS NOT NULL """ + sincef + r"""
         GROUP BY 1, 2, 3
     """)
     d = run_df(q)
@@ -1452,7 +1454,11 @@ def load_md_names() -> dict:
 # 고객/외국인 (dsh_d_upt_editorial_summary_customer) — 면세(tax)=외국인, 성별/연령/회원
 # ---------------------------------------------------------------------------
 @st.cache_data(ttl=86400, persist="disk", show_spinner="고객 데이터 로딩 중... (최초 1회만)")
-def load_customer() -> pd.DataFrame:
+def load_customer(since: str | None = None) -> pd.DataFrame:
+    """고객 요약(성별·연령·회원) 일별 — team.sales.dsh_d_upt_editorial_summary_customer(daily_total).
+       그레인: 일자×매장×성별×연령×회원. since='YYYY-MM-DD'면 그 날짜 이후만(증분 윈도우). None=전이력.
+       ⚠️ editorial 요약이라 최근 ~2개월은 확정 전 변동 가능 → 증분 윈도우는 넉넉히(90일)."""
+    sincef = (f"AND t.ord_state_date >= CAST('{since}' AS DATE)" if since else "")
     q = (
         "WITH " + DIM_STORE + r"""
         SELECT t.ord_state_date AS sales_date, st.store_name, st.shop_type,
@@ -1467,7 +1473,7 @@ def load_customer() -> pd.DataFrame:
                CAST(SUM(t.tax_buyer)  AS DOUBLE) AS foreign_buyer
         FROM team.sales.dsh_d_upt_editorial_summary_customer t
         JOIN dim_store st ON st.shop_no = t.shop_no
-        WHERE t.summary_period_unit = 'daily_total'
+        WHERE t.summary_period_unit = 'daily_total' """ + sincef + r"""
         GROUP BY 1,2,3,4,5,6
         """
     )

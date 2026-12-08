@@ -32,9 +32,7 @@ _SNAPSHOTS = {
     "inventory_pivot": db.load_inventory_pivot_unified,
     "inventory_goods": db.load_inventory_goods_unified,
     "inventory_store_long": db.load_inventory_store_long_unified,
-    "customer": db.load_customer,
-    "target_daily": db.fetch_targets,   # 매장별 일 목표(gspread) — 목표 대비 실적 탭
-    "footfall": db.fetch_footfall,             # 매장 입객수(일자×매장) — 구매전환율
+    "target_daily": db.fetch_targets,   # 매장별 일 목표(gspread) — 목표 대비 실적 탭. 과거/미래 목표가 시트에서 수시 수정 → 전량 교체(증분 부적합).
     "ips": db.fetch_ips,                                # 통합 IPS 브랜드×구분(매입/위탁) — IPS 탭 전용
     "ips_goods": db.fetch_ips_goods,                    # 통합 IPS 상품단위(드릴다운) — IPS 탭 상품 드릴
     # 매장 이동 = SCM-HUB(매입+위탁) 이동 문서 + 브랜드 직납. 입고 지시·이동중·반출 예정·지시일 열을 함께 낸다.
@@ -51,6 +49,8 @@ _INCR_SNAPSHOTS = {
     # 국가별 GMV(일자×매장×국적×브랜드×컨셉) — 고객 탭. gross라 과거 셀 불변 → 최근 45일만 재적재.
     #   (최초 1회 또는 그레인 변경 시 _incremental이 full로 자동 마이그레이션.)
     "global_customer": (db.fetch_global_customer, 45),
+    "customer": (db.load_customer, 90),       # 고객요약(성별·연령·회원) 일자×매장 — editorial 요약이라 ~2개월 변동 → 90일
+    "footfall": (db.fetch_footfall, 45),       # 매장 입객수 일자×매장 — 카운터값 거의 불변 → 45일
 }
 # readiness(=앱 구동 가능)에서 제외하는 선택 스냅샷: 아직 캐시에 없어도 앱은 정상 동작하고,
 # 다음 full 갱신(mode=full/rebuild) 때 생성되면 자동으로 뷰가 잡힌다(receipts와 동일 취급).
