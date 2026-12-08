@@ -22,7 +22,7 @@ concurrency:
 jobs:
   refresh-sales:
     runs-on: ubuntu-latest
-    timeout-minutes: 30        # 15→30: full 동시실행/웨어하우스 콜드로 느려질 때 timeout kill 방지(:27 매시라 30분이면 다음 회차와도 무충돌)
+    timeout-minutes: 50        # 15→30→50: 웨어하우스 콜드/경합 시 sales+receipts+sales_option 증분이 30분을 간헐 초과(타임아웃 kill) → 여유 확대. :27 매시(60분 간격)이라 50분도 무충돌(concurrency group이 겹치면 큐잉)
     steps:
       - name: Checkout
         uses: actions/checkout@v4
