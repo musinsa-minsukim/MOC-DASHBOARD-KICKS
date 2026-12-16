@@ -68,6 +68,16 @@ def _grp_where(grp: str | None):
     return "", []
 
 
+def _cat_goods_filter(basis: str | None, col: str = "goods_no"):
+    """basis(=cat_top 카테고리)가 특정 카테일 때, inventory 쿼리를 그 카테 상품으로 한정하는 WHERE 조각 + 파라미터.
+       inventory 스냅샷엔 카테고리 컬럼이 없어, 그 카테의 goods_no 집합(sales의 cat_top)으로 서브쿼리 필터한다.
+       (basis='전체'면 미적용 → 통합 리포트는 전 카테 재고 그대로)."""
+    if basis and basis != "전체":
+        return (f" AND CAST({col} AS BIGINT) IN "
+                f"(SELECT DISTINCT CAST(goods_no AS BIGINT) FROM sales WHERE cat_top = ?)", [basis])
+    return "", []
+
+
 def _daily_store_kpis(d0: str, gw: str, gwp: list) -> dict:
     """전일(d0) 입객·구매전환율·객단가·NetTake·CP (매장그룹만 반영). 캐시 없으면 해당 지표 None."""
     out = {"visitors": None, "conversion": None, "aov": None, "receipts": None, "net_take": None, "cp": None}
@@ -203,10 +213,11 @@ def compute(basis: str | None, seg: str | None, grp: str | None = None) -> dict:
     try:
         iscols = [str(c) for c in store.query("SELECT * FROM inventory_store_long LIMIT 0").columns]
         sc = _store_stock_col(iscols)
+        catf, catp = _cat_goods_filter(basis)   # basis가 특정 카테(예: Shoes)면 해당 카테 상품만
         ss = store.query(
             f"""SELECT store_name, CAST(sum("{sc}") AS DOUBLE) stock,
                        count(DISTINCT CASE WHEN "{sc}" > 0 THEN goods_no END) skus
-                FROM inventory_store_long WHERE 1=1{gw} GROUP BY store_name ORDER BY stock DESC""", gwp)
+                FROM inventory_store_long WHERE 1=1{gw}{catf} GROUP BY store_name ORDER BY stock DESC""", gwp + catp)
         store_stock = [{"name": r.store_name, "stock": _f(r.stock), "skus": int(r.skus)} for r in ss.itertuples()]
     except Exception:
         pass
@@ -229,12 +240,13 @@ def compute(basis: str | None, seg: str | None, grp: str | None = None) -> dict:
             expr = " + ".join(f'"{c}"' for c in ec) if ec else "0"
         else:
             expr = '"점재고합계"' if "점재고합계" in igc else (" + ".join(f'"{c}"' for c in store_cols_ig) or "0")
+        catf, catp = _cat_goods_filter(basis, "iv.goods_no")   # basis가 특정 카테(예: Shoes)면 해당 카테 상품만
         bsq = store.query(
             f"""SELECT g.brand_nm brand, CAST(sum({expr}) AS DOUBLE) stock,
                        count(DISTINCT CASE WHEN ({expr}) > 0 THEN iv.goods_no END) skus
                 FROM inventory_goods iv JOIN goods_master g ON CAST(g.goods_no AS BIGINT)=CAST(iv.goods_no AS BIGINT)
-                WHERE g.brand_nm IS NOT NULL GROUP BY g.brand_nm HAVING sum({expr}) > 0
-                ORDER BY stock DESC LIMIT 30""")
+                WHERE g.brand_nm IS NOT NULL{catf} GROUP BY g.brand_nm HAVING sum({expr}) > 0
+                ORDER BY stock DESC LIMIT 30""", catp)
         brand_stock = [{"name": r.brand, "stock": _f(r.stock), "skus": int(r.skus)} for r in bsq.itertuples()]
     except Exception:
         pass
