@@ -9,6 +9,7 @@ import {
   ListTree,
   Coins,
   Boxes,
+  Footprints,
   LogOut,
   RefreshCw,
   BarChart4,
@@ -24,6 +25,7 @@ import Login from "./Login";
 import FilterBar from "./FilterBar";
 const Dashboard = lazy(() => import("./Dashboard"));
 const Summary = lazy(() => import("./Summary"));
+const Shoes = lazy(() => import("./Shoes"));
 const Customer = lazy(() => import("./Customer"));
 const Inventory = lazy(() => import("./Inventory"));
 const Compare = lazy(() => import("./Compare"));
@@ -35,6 +37,7 @@ const Floor = lazy(() => import("./Floor"));
 
 const NAV = [
   { key: "summary", label: "통합 데일리 리포트", icon: LayoutDashboard, ready: true },
+  { key: "shoes", label: "SHOES 리포트", icon: Footprints, ready: true },
   { key: "sales", label: "판매", icon: ShoppingCart, ready: true },
   { key: "pnl", label: "NET TAKE/CP", icon: Coins, ready: true },
   { key: "drill", label: "드릴다운", icon: ListTree, ready: true },
@@ -302,7 +305,7 @@ export default function App() {
                 viewsSaved={viewsSaved} setViewsSaved={setViewsSaved} />
         <MobileNav view={view} setView={setView} />
         <main className="animate-rise mx-auto w-full max-w-[1440px] flex-1 space-y-5 p-4 md:p-6">
-          {view !== "summary" && view !== "target" && view !== "ips" && view !== "floor" && (
+          {view !== "summary" && view !== "shoes" && view !== "target" && view !== "ips" && view !== "floor" && (
             <div
               className="sticky z-20 -mx-4 -mt-4 mb-1 px-4 pt-4 pb-2 md:-mx-6 md:-mt-6 md:px-6 md:pt-6"
               style={{ backgroundColor: "var(--bg)", top: "calc(4rem + env(safe-area-inset-top))" }}
@@ -318,6 +321,7 @@ export default function App() {
           )}
           <Suspense fallback={<div className="flex h-64 items-center justify-center"><Spinner className="h-7 w-7" /></div>}>
             {view === "summary" && <Summary key={dataVersion} meta={meta} dark={dark} />}
+            {view === "shoes" && <Shoes key={dataVersion} meta={meta} dark={dark} />}
             {view === "sales" && <Dashboard key={dataVersion} meta={meta} dark={dark} filters={filters} onPick={crossFilter} />}
             {view === "drill" && <Drill key={dataVersion} meta={meta} dark={dark} filters={filters} onPick={crossFilter} />}
             {view === "customer" && <Customer key={dataVersion} meta={meta} dark={dark} filters={filters} onPick={crossFilter} />}

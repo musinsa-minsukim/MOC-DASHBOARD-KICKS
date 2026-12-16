@@ -39,7 +39,14 @@ import { trendLabel } from "./chartlabels";
 
 type Daily = any;
 
-function DeltaBadge({ v }: { v: number | null }) {
+// 리포트 차트 색상 — Summary/Shoes 탭 공용
+export function reportColors(dark: boolean) {
+  return dark
+    ? { grid: "#1e293b", axis: "#94a3b8", ttFg: "#cbd5e1", ttBg: "#0f172a", ttBorder: "#334155", area: "#818cf8", prevBar: "#475569", cursorFill: "rgba(148,163,184,.1)" }
+    : { grid: "#f1f5f9", axis: "#94a3b8", ttFg: "#475569", ttBg: "#ffffff", ttBorder: "#e2e8f0", area: "#4f46e5", prevBar: "#cbd5e1", cursorFill: "#f8fafc" };
+}
+
+export function DeltaBadge({ v }: { v: number | null }) {
   if (v === null || v === undefined)
     return <span className="text-xs text-slate-400 dark:text-slate-400">—</span>;
   const up = v >= 0;
@@ -76,7 +83,7 @@ function Kpi({ icon: Icon, label, value, sub, delta }: { icon: any; label: strin
   );
 }
 
-function BarRow({ rank, name, meta, value, share, color }: { rank: number; name: string; meta?: string; value: string; share: number; color: string }) {
+export function BarRow({ rank, name, meta, value, share, color }: { rank: number; name: string; meta?: string; value: string; share: number; color: string }) {
   return (
     <div className="flex items-center gap-3 py-1.5">
       <span className="w-6 shrink-0 text-right text-xs font-semibold text-slate-300 dark:text-slate-500">{rank}</span>
@@ -103,10 +110,10 @@ const NOTABLE_TAG: Record<string, { cls: string; icon: any; label: string }> = {
 };
 
 // 상품 대표이미지 썸네일(lazy — 보이는 것만 로드) + MUSINSA 상품페이지 링크(이름에)
-const Thumb = ({ u }: { u?: string }) => (u
+export const Thumb = ({ u }: { u?: string }) => (u
   ? <img src={u} loading="lazy" alt="" referrerPolicy="no-referrer" className="h-7 w-7 shrink-0 rounded object-cover bg-slate-100 dark:bg-slate-800" />
   : <span className="inline-block h-7 w-7 shrink-0 rounded bg-slate-50 dark:bg-slate-800/50" />);
-const pLink = (g: any, nm: any) => (g
+export const pLink = (g: any, nm: any) => (g
   ? <a href={`https://www.musinsa.com/products/${g}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline dark:text-blue-400">{nm}</a>
   : nm);
 
@@ -156,9 +163,7 @@ export default function Summary({ dark }: { meta?: any; dark: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qs, reloadKey]);
 
-  const C = dark
-    ? { grid: "#1e293b", axis: "#94a3b8", ttFg: "#cbd5e1", ttBg: "#0f172a", ttBorder: "#334155", area: "#818cf8", prevBar: "#475569", cursorFill: "rgba(148,163,184,.1)" }
-    : { grid: "#f1f5f9", axis: "#94a3b8", ttFg: "#475569", ttBg: "#ffffff", ttBorder: "#e2e8f0", area: "#4f46e5", prevBar: "#cbd5e1", cursorFill: "#f8fafc" };
+  const C = reportColors(dark);
 
   if (err)
     return (
@@ -210,7 +215,7 @@ export default function Summary({ dark }: { meta?: any; dark: boolean }) {
   );
 }
 
-function Report({ d, C, qs }: { d: Daily; C: any; qs: string }) {
+export function Report({ d, C, qs }: { d: Daily; C: any; qs: string }) {
   const t = d.totals;
   const a = d.actions;
   const maxStore = Math.max(...d.stores.map((s: any) => s.gmv), 1);

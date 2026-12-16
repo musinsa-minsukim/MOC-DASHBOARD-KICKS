@@ -286,12 +286,15 @@ def compute(basis: str | None, seg: str | None, grp: str | None = None) -> dict:
     notable, restock, actions = _heavy_sections(d4, dnames, d0, d1, fsql, fp, gmv0)
     cat_brand = _cat_brand_rank(d0, d1, fsql, fp)
     cat_goods = _cat_goods_rank(d0, d1, fsql, fp)
+    # SHOES 전용 탭(basis='Shoes')에서만 쓰는 신발 특화 블록 — 전체/타 카테 리포트엔 미포함(additive).
+    shoes = _shoes_extra(d0, d1, fsql, fp, gmv0) if (basis == "Shoes") else None
 
-    # 대표이미지 썸네일 — 상품 리스트(급상승/급락/주목/goods/카테별상품) 일괄 enrich(한 쿼리)
+    # 대표이미지 썸네일 — 상품 리스트(급상승/급락/주목/goods/카테별상품/러닝화모델) 일괄 enrich(한 쿼리)
     try:
         import prodmeta as _pm
         _cg = [g for c in (cat_goods or []) if isinstance(c, dict) for g in (c.get("goods") or [])]
-        _allg = [x for lst in (risers, fallers, goods, notable) if lst for x in lst] + _cg
+        _sg = (shoes or {}).get("run_goods") or []
+        _allg = [x for lst in (risers, fallers, goods, notable) if lst for x in lst] + _cg + _sg
         _allg = [x for x in _allg if isinstance(x, dict) and "goods_no" in x]
         _gids = {x["goods_no"] for x in _allg}
         if _gids:
@@ -327,6 +330,7 @@ def compute(basis: str | None, seg: str | None, grp: str | None = None) -> dict:
         "stores": stores, "brands": brands, "goods": goods,
         "notable": notable, "restock": restock, "actions": actions,
         "cat_brand": cat_brand, "cat_goods": cat_goods,
+        "shoes": shoes,
     }
 
 
@@ -425,6 +429,84 @@ def _cat_goods_rank(d0, d1, fsql, fp, top_cats=10, top_goods=10):
                           "delta": _pct(g0, g1)})
         out.append({"cat": cat, "total": total, "goods": goods})
     return out
+
+
+def _shoes_extra(d0, d1, fsql, fp, gmv0):
+    """basis='Shoes'일 때만 추가되는 신발 특화 블록.
+       ① 신발 중카테(cat_medium)별 GMV·전일대비, ② 러닝화(is_running=1) vs 일반 split,
+       ③ 러닝화 브랜드 TOP, ④ 러닝화 모델(goods) TOP. (fsql엔 이미 cat_top='Shoes'가 포함됨)"""
+    d1q = d1 or d0
+    # is_running은 fetch_sales가 부여하지만 구버전 캐시엔 없을 수 있다 — 없으면 러닝화 분해는 생략(중카테는 항상).
+    #   (운영 캐시는 _incremental 스키마변경 가드가 다음 갱신 때 자동 full 재빌드로 채운다.)
+    try:
+        has_run = "is_running" in set(store.query("SELECT * FROM sales LIMIT 0").columns)
+    except Exception:
+        has_run = False
+
+    # ① 신발 중카테별 GMV (전일 g0 / 직전일 g1 / 전일 수량 q0)
+    cm = store.query(
+        f"""SELECT cat_medium,
+                   CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g0,
+                   CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g1,
+                   CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN qty ELSE 0 END) AS DOUBLE) q0
+            FROM sales WHERE CAST(sales_date AS DATE) IN (?, ?){fsql}
+            GROUP BY cat_medium""", [d0, d1q, d0, d0, d1q] + fp)
+    cat_medium = []
+    if not cm.empty:
+        cm = cm[cm["g0"] > 0].sort_values("g0", ascending=False)
+        for r in cm.itertuples(index=False):
+            g0 = _f(r.g0)
+            cat_medium.append({"name": (r.cat_medium or "(미분류)"), "gmv": g0, "qty": _f(r.q0),
+                               "share": (g0 / gmv0 * 100 if gmv0 else 0), "delta": _pct(g0, _f(r.g1))})
+
+    # ② 러닝화 vs 일반 split (전일)
+    run_split = {"running_gmv": 0.0, "running_qty": 0.0, "normal_gmv": 0.0, "normal_qty": 0.0,
+                 "running_share": 0.0, "available": has_run}
+    run_brands, run_goods = [], []
+    if has_run:
+        rn = store.query(
+            f"""SELECT CAST(COALESCE(is_running, 0) AS INT) run,
+                       CAST(sum(gmv) AS DOUBLE) gmv, CAST(sum(qty) AS DOUBLE) qty
+                FROM sales WHERE CAST(sales_date AS DATE)=?{fsql} GROUP BY 1""", [d0] + fp)
+        for r in rn.itertuples(index=False):
+            if int(r.run) == 1:
+                run_split["running_gmv"] = _f(r.gmv); run_split["running_qty"] = _f(r.qty)
+            else:
+                run_split["normal_gmv"] = _f(r.gmv); run_split["normal_qty"] = _f(r.qty)
+        run_total = run_split["running_gmv"]
+        run_split["running_share"] = (run_total / gmv0 * 100 if gmv0 else 0)
+
+        # ③ 러닝화 브랜드 TOP (전일 GMV 상위 · 러닝화 내 비중 · 전일대비)
+        rb = store.query(
+            f"""SELECT brand_nm,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g0,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g1,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN qty ELSE 0 END) AS DOUBLE) q0
+                FROM sales WHERE CAST(sales_date AS DATE) IN (?, ?){fsql} AND COALESCE(is_running, 0) = 1
+                GROUP BY brand_nm""", [d0, d1q, d0, d0, d1q] + fp)
+        if not rb.empty:
+            rb = rb[rb["g0"] > 0].sort_values("g0", ascending=False).head(15)
+            for r in rb.itertuples(index=False):
+                g0 = _f(r.g0)
+                run_brands.append({"name": r.brand_nm, "gmv": g0, "qty": _f(r.q0),
+                                   "share": (g0 / run_total * 100 if run_total else 0), "delta": _pct(g0, _f(r.g1))})
+
+        # ④ 러닝화 모델(goods) TOP (전일 GMV 상위)
+        rg = store.query(
+            f"""SELECT goods_no, any_value(goods_nm) nm, any_value(brand_nm) brand,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g0,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN gmv ELSE 0 END) AS DOUBLE) g1,
+                       CAST(sum(CASE WHEN CAST(sales_date AS DATE)=? THEN qty ELSE 0 END) AS DOUBLE) q0
+                FROM sales WHERE CAST(sales_date AS DATE) IN (?, ?){fsql} AND COALESCE(is_running, 0) = 1
+                GROUP BY goods_no""", [d0, d1q, d0, d0, d1q] + fp)
+        if not rg.empty:
+            rg = rg[rg["g0"] > 0].sort_values("g0", ascending=False).head(20)
+            for r in rg.itertuples(index=False):
+                g0 = _f(r.g0)
+                run_goods.append({"goods_no": int(r.goods_no), "name": r.nm, "brand": r.brand, "gmv": g0, "qty": _f(r.q0),
+                                  "share": (g0 / run_total * 100 if run_total else 0), "delta": _pct(g0, _f(r.g1))})
+
+    return {"cat_medium": cat_medium, "run_split": run_split, "run_brands": run_brands, "run_goods": run_goods}
 
 
 def _heavy_sections(d4, dnames, d0, d1, fsql, fp, gmv0):
