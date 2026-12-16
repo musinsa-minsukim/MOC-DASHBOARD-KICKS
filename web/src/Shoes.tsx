@@ -202,11 +202,11 @@ export default function Shoes({ dark }: { meta?: any; dark: boolean }) {
         <div className="p-10 text-center text-sm text-slate-400">선택한 기준에 해당하는 신발 판매 데이터가 없습니다.</div>
       ) : (
         <>
-          {/* 신발 특화 섹션 (basis=Shoes 전용) */}
+          {/* 공통 리포트 전체 (신발 필터 적용) — 종합/액션/주목상품/추이/매장·브랜드·상품 */}
+          <Report d={d} C={C} qs={qs} />
+          {/* 신발 특화 섹션 (basis=Shoes 전용) — 하단 배치 */}
           {d.shoes && <CatMedium rows={d.shoes.cat_medium} />}
           {d.shoes && <Running shoes={d.shoes} />}
-          {/* 공통 리포트 전체 (신발 필터 적용) */}
-          <Report d={d} C={C} qs={qs} />
         </>
       )}
     </div>

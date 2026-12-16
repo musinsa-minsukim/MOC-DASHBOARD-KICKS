@@ -255,6 +255,7 @@ def compute(basis: str | None, seg: str | None, grp: str | None = None) -> dict:
                  "delta": _f(r.g0) - _f(r.g1), "pct": _pct(_f(r.g0), _f(r.g1))} for r in mv.itertuples()]
         risers = sorted([x for x in rows if x["delta"] > 0], key=lambda x: -x["delta"])[:15]
         fallers = sorted([x for x in rows if x["delta"] < 0], key=lambda x: x["delta"])[:15]
+        _enrich_stock_health(risers + fallers, d0, _d0d, fsql, fp)
 
     # ---- 매장별(d0) ----
     st = store.query(
@@ -429,6 +430,57 @@ def _cat_goods_rank(d0, d1, fsql, fp, top_cats=10, top_goods=10):
                           "delta": _pct(g0, g1)})
         out.append({"cat": cat, "total": total, "goods": goods})
     return out
+
+
+def _enrich_stock_health(items, d0, d0d, fsql, fp):
+    """상품 리스트(급상승/급락)에 재고 건강도 지표 부여 — 상위 ≤N개만, 로컬 parquet 범위.
+       store_stock(점재고합계) · mfs(MFS) · hub_total(허브합계) · week_qty(최근7일 판매) ·
+       weeks(재고주수 = 점재고합계 / 주간판매량, 주간판매 0이면 None).
+       ⚠️ 재고공백일(품절일수)은 일별 재고 이력(dsh_sku_stock_history_by_storage, Databricks)이 필요 →
+          현재 로컬 parquet 전용 리포트엔 미포함."""
+    import datetime as _dtm
+    if not items:
+        return
+    gids = sorted({int(x["goods_no"]) for x in items if isinstance(x, dict) and "goods_no" in x})
+    if not gids:
+        return
+    # 최근 7일 판매량(주간 속도) — 재고주수 산출
+    lo7 = (d0d - _dtm.timedelta(days=6)).isoformat()
+    ph = ",".join(["?"] * len(gids))
+    w7 = store.query(
+        f"""SELECT goods_no, CAST(sum(qty) AS DOUBLE) w
+            FROM sales WHERE CAST(sales_date AS DATE) BETWEEN ? AND ?{fsql}
+               AND goods_no IN ({ph})
+            GROUP BY goods_no""", [lo7, d0] + fp + gids)
+    wk = {int(r.goods_no): _f(r.w) for r in w7.itertuples()}
+    # 현재 재고(점재고합계·MFS·허브합계) — inventory_goods 현재 스냅샷
+    ss_map, mfs_map, hub_map = {}, {}, {}
+    try:
+        inv = store.get_inventory_goods()
+        ic = _inv_cols(list(inv.columns))
+        cols = {"goods_no": "goods_no"}
+        if ic.get("store_stock"): cols[ic["store_stock"]] = "ss"
+        if ic.get("mfs"): cols[ic["mfs"]] = "mfs"
+        if ic.get("hub_total"): cols[ic["hub_total"]] = "hub"
+        sub = inv[list(cols.keys())].rename(columns=cols)
+        for r in sub.itertuples(index=False):
+            try:
+                gn = int(r.goods_no)
+            except (TypeError, ValueError):
+                continue
+            ss_map[gn] = _f(getattr(r, "ss", 0.0))
+            mfs_map[gn] = _f(getattr(r, "mfs", 0.0))
+            hub_map[gn] = _f(getattr(r, "hub", 0.0))
+    except Exception:
+        pass
+    for x in items:
+        gn = int(x["goods_no"])
+        ss = ss_map.get(gn, 0.0); wkq = wk.get(gn, 0.0)
+        x["store_stock"] = ss
+        x["mfs"] = mfs_map.get(gn, 0.0)
+        x["hub_total"] = hub_map.get(gn, 0.0)
+        x["week_qty"] = wkq
+        x["weeks"] = (round(ss / wkq, 1) if wkq > 0 else None)   # 재고주수 = 점재고합계 / 주간판매량
 
 
 def _shoes_extra(d0, d1, fsql, fp, gmv0):

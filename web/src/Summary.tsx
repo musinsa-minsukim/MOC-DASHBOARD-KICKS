@@ -340,17 +340,25 @@ export function Report({ d, C, qs }: { d: Daily; C: any; qs: string }) {
                 <table className="w-full text-sm">
                   <thead><tr className="border-b border-slate-100 text-xs text-slate-400 dark:border-slate-800">
                     <th className="py-1.5 text-left font-medium">상품</th>
-                    <th className="py-1.5 text-right font-medium">전일 GMV</th>
-                    <th className="py-1.5 text-right font-medium">증감</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">수량</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">전일 GMV</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">증감</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">점재고</th>
+                    <th className="py-1.5 pl-2 text-right font-medium" title="MFS(물류센터) 재고">MFS</th>
+                    <th className="py-1.5 pl-2 text-right font-medium" title="재고주수 = 점재고합계 ÷ 최근 7일 판매량(주간)">재고주수</th>
                   </tr></thead>
                   <tbody>
                     {sec.rows.map((x: any) => (
                       <tr key={x.goods_no} className="border-b border-slate-50 dark:border-slate-800/50">
                         <td className="py-1.5 pr-2 text-slate-700 dark:text-slate-200" title={`${x.brand} · ${x.name}`}>
-                          <div className="flex items-center gap-2"><Thumb u={x.img_url} /><span className="min-w-0 max-w-[200px] truncate"><span className="text-slate-400">{x.brand}</span> {pLink(x.goods_no, x.name)}</span></div>
+                          <div className="flex items-center gap-2"><Thumb u={x.img_url} /><span className="min-w-0 max-w-[180px] truncate"><span className="text-slate-400">{x.brand}</span> {pLink(x.goods_no, x.name)}</span></div>
                         </td>
-                        <td className="py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-200">{compact(x.gmv)}</td>
-                        <td className={`py-1.5 text-right tabular-nums font-semibold ${sec.up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{x.pct == null ? "신규" : (x.pct >= 0 ? "+" : "") + x.pct.toFixed(0) + "%"}</td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{num(x.qty)}</td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-200">{compact(x.gmv)}</td>
+                        <td className={`py-1.5 pl-2 text-right tabular-nums font-semibold ${sec.up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>{x.pct == null ? "신규" : (x.pct >= 0 ? "+" : "") + x.pct.toFixed(0) + "%"}</td>
+                        <td className={`py-1.5 pl-2 text-right tabular-nums ${(x.store_stock ?? 0) <= 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-slate-500 dark:text-slate-400"}`}>{num(x.store_stock ?? 0)}</td>
+                        <td className="py-1.5 pl-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{num(x.mfs ?? 0)}</td>
+                        <td className={`py-1.5 pl-2 text-right tabular-nums ${x.weeks != null && x.weeks <= 1 ? "font-semibold text-amber-600 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`}>{x.weeks == null ? "—" : x.weeks + "주"}</td>
                       </tr>
                     ))}
                   </tbody>
