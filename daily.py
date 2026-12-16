@@ -453,6 +453,13 @@ def _enrich_stock_health(items, d0, d0d, fsql, fp):
                AND goods_no IN ({ph})
             GROUP BY goods_no""", [lo7, d0] + fp + gids)
     wk = {int(r.goods_no): _f(r.w) for r in w7.itertuples()}
+    # 재고 공백일(최근 7일 매장재고=0 일수) — stock_gap 스냅샷(없으면 생략, 다음 --snapshots에서 생성)
+    gap = {}
+    try:
+        gp = store.query(f"SELECT goods_no, gap_days FROM stock_gap WHERE goods_no IN ({ph})", gids)
+        gap = {int(r.goods_no): int(r.gap_days) for r in gp.itertuples()}
+    except Exception:
+        gap = {}
     # 현재 재고(점재고합계·MFS·허브합계) — inventory_goods 현재 스냅샷
     ss_map, mfs_map, hub_map = {}, {}, {}
     try:
@@ -481,6 +488,7 @@ def _enrich_stock_health(items, d0, d0d, fsql, fp):
         x["hub_total"] = hub_map.get(gn, 0.0)
         x["week_qty"] = wkq
         x["weeks"] = (round(ss / wkq, 1) if wkq > 0 else None)   # 재고주수 = 점재고합계 / 주간판매량
+        x["gap_days"] = gap.get(gn)   # 재고 공백일(최근 7일 매장재고=0 일수) — 스냅샷 없으면 None → 화면 '—'
 
 
 def _shoes_extra(d0, d1, fsql, fp, gmv0):

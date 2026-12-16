@@ -37,6 +37,8 @@ _SNAPSHOTS = {
     "ips_goods": db.fetch_ips_goods,                    # 통합 IPS 상품단위(드릴다운) — IPS 탭 상품 드릴
     # 매장 이동 = SCM-HUB(매입+위탁) 이동 문서 + 브랜드 직납. 입고 지시·이동중·반출 예정·지시일 열을 함께 낸다.
     "store_moves": db.fetch_store_flow,
+    # 상품별 재고 공백일(최근 7일 매장재고=0 일수) — 일별 재고이력 기반. 급상승/급락 딥다이브 재고 건강도용.
+    "stock_gap": db.fetch_stock_gap,
 }
 # 증분(윈도우) 스냅샷 — {name: (fetch_fn, window_days)}. sales_date 기준 최근 N일만 재적재하고 과거는 보존.
 # editorial_summary_v는 296만행(2023-10~) 전이력이라 매 daily마다 전체 재집계하면 느림 →
@@ -54,7 +56,7 @@ _INCR_SNAPSHOTS = {
 }
 # readiness(=앱 구동 가능)에서 제외하는 선택 스냅샷: 아직 캐시에 없어도 앱은 정상 동작하고,
 # 다음 full 갱신(mode=full/rebuild) 때 생성되면 자동으로 뷰가 잡힌다(receipts와 동일 취급).
-_OPTIONAL = {"target_daily", "footfall", "global_customer", "settlement", "settlement_option", "settlement_daily", "ips", "ips_goods", "store_moves"}
+_OPTIONAL = {"target_daily", "footfall", "global_customer", "settlement", "settlement_option", "settlement_daily", "ips", "ips_goods", "store_moves", "stock_gap"}
 _ALL = ["sales", *_SNAPSHOTS, *_INCR_SNAPSHOTS]
 # DuckDB 뷰 생성 대상(=_ALL + 객단가용 영수증). receipts는 readiness(missing) 게이트에는 넣지 않아
 # 기존 캐시만 있어도 앱이 동작하고, 판매 갱신/빌드 시 생성되면 자동으로 뷰가 잡힌다.

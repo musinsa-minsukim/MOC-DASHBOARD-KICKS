@@ -346,6 +346,7 @@ export function Report({ d, C, qs }: { d: Daily; C: any; qs: string }) {
                     <th className="py-1.5 pl-2 text-right font-medium">점재고</th>
                     <th className="py-1.5 pl-2 text-right font-medium" title="MFS(물류센터) 재고">MFS</th>
                     <th className="py-1.5 pl-2 text-right font-medium" title="재고주수 = 점재고합계 ÷ 최근 7일 판매량(주간)">재고주수</th>
+                    <th className="py-1.5 pl-2 text-right font-medium" title="재고 공백일 = 최근 7일 중 매장 재고=0(품절)이었던 일수 · 품절 없으면 0">공백일</th>
                   </tr></thead>
                   <tbody>
                     {sec.rows.map((x: any) => (
@@ -359,6 +360,7 @@ export function Report({ d, C, qs }: { d: Daily; C: any; qs: string }) {
                         <td className={`py-1.5 pl-2 text-right tabular-nums ${(x.store_stock ?? 0) <= 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-slate-500 dark:text-slate-400"}`}>{num(x.store_stock ?? 0)}</td>
                         <td className="py-1.5 pl-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{num(x.mfs ?? 0)}</td>
                         <td className={`py-1.5 pl-2 text-right tabular-nums ${x.weeks != null && x.weeks <= 1 ? "font-semibold text-amber-600 dark:text-amber-400" : "text-slate-500 dark:text-slate-400"}`}>{x.weeks == null ? "—" : x.weeks + "주"}</td>
+                        <td className={`py-1.5 pl-2 text-right tabular-nums ${x.gap_days == null ? "text-slate-400 dark:text-slate-500" : x.gap_days > 0 ? "font-semibold text-rose-600 dark:text-rose-400" : "text-slate-500 dark:text-slate-400"}`}>{x.gap_days == null ? "—" : x.gap_days + "일"}</td>
                       </tr>
                     ))}
                   </tbody>

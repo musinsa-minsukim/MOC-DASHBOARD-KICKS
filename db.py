@@ -1008,6 +1008,46 @@ def _ips_p1700_locs() -> list[str]:
     return [str(x) for x in run_df(q)["lgort"].tolist()]
 
 
+def fetch_stock_gap(window_days: int = 7) -> pd.DataFrame:
+    """상품(goods_no)별 '재고 공백일(품절일수)' — 최근 N일(이력 base_date) 중 매장 재고(end_stock 합)=0 이었던 일수.
+       원천: team.sales.dsh_sku_stock_history_by_storage(일별·저장위치별). 매장 저장위치=IPS 매장페어(1P+3P, _ips_store_pairs).
+       goods 레벨: 그 날 어느 매장에도 재고가 없으면(Σend_stock<=0) 공백일로 센다. 품절 이력 없으면 0.
+       (데일리 리포트 급상승/급락 딥다이브의 재고 건강도 열에 사용 — stock_gap 스냅샷으로 캐시.)
+       window_days = 최근 며칠을 볼지(기본 7). 이력 테이블은 product_no·sku로 클러스터링 → base_date 스캔은 넉넉히."""
+    pairs = _ips_store_pairs()
+    q = f"""
+        WITH win AS (
+          SELECT base_date FROM (
+            SELECT DISTINCT base_date FROM team.sales.dsh_sku_stock_history_by_storage
+            ORDER BY base_date DESC LIMIT {int(window_days)}
+          )
+        ),
+        n AS (SELECT COUNT(*) AS nd, MIN(base_date) AS lo FROM win),
+        day_stock AS (
+          SELECT h.product_no, h.base_date, SUM(h.end_stock_qty) AS s
+          FROM team.sales.dsh_sku_stock_history_by_storage h
+          WHERE h.base_date >= (SELECT lo FROM n)
+            AND ({pairs})
+          GROUP BY h.product_no, h.base_date
+        )
+        SELECT ds.product_no AS goods_no,
+               (SELECT nd FROM n) AS window_days,
+               (SELECT nd FROM n) - SUM(CASE WHEN ds.s > 0 THEN 1 ELSE 0 END) AS gap_days
+        FROM day_stock ds
+        WHERE ds.product_no RLIKE '^[0-9]+$'
+        GROUP BY ds.product_no
+    """
+    df = run_df(q)
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["goods_no", "window_days", "gap_days"])
+    df["goods_no"] = pd.to_numeric(df["goods_no"], errors="coerce")
+    df = df.dropna(subset=["goods_no"])
+    df["goods_no"] = df["goods_no"].astype("int64")
+    df["window_days"] = pd.to_numeric(df["window_days"], errors="coerce").fillna(0).astype("int64")
+    df["gap_days"] = pd.to_numeric(df["gap_days"], errors="coerce").fillna(0).clip(lower=0).astype("int64")
+    return df[["goods_no", "window_days", "gap_days"]]
+
+
 def _ips_pur_brands(p1700: list[str]) -> list[str]:
     """매입 행을 반드시 생성해야 하는 브랜드(매입벤더·플랜트1700 재고 보유)를 선행 조회."""
     p1700_lit = _ips_qlist(p1700)
