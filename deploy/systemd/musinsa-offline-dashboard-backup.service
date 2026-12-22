@@ -1,0 +1,12 @@
+[Unit]
+Description=musinsa-offline-dashboard state (floor_map/prefs json) S3 backup
+After=network-online.target
+OnFailure=musinsa-offline-dashboard-alert@%n.service
+
+[Service]
+Type=oneshot
+User=ec2-user
+ExecStart=/opt/musinsa-offline-dashboard/bin/state-backup.sh
+TimeoutStartSec=120
+StandardOutput=append:/opt/musinsa-offline-dashboard/refresh.log
+StandardError=append:/opt/musinsa-offline-dashboard/refresh.log

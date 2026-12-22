@@ -1,0 +1,8 @@
+[Unit]
+Description=musinsa-offline-dashboard failure alert for %i
+
+[Service]
+Type=oneshot
+User=ec2-user
+Environment=AWS_REGION=ap-northeast-2
+ExecStart=/opt/musinsa-offline-dashboard/bin/alert.sh %i

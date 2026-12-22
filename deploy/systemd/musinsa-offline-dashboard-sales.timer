@@ -1,0 +1,9 @@
+[Unit]
+Description=musinsa-offline-dashboard sales refresh timer (hourly :30 and :45 KST)
+
+[Timer]
+OnCalendar=*-*-* *:30:00 Asia/Seoul
+OnCalendar=*-*-* *:45:00 Asia/Seoul
+
+[Install]
+WantedBy=timers.target

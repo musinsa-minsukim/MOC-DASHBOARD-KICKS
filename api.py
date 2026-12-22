@@ -443,6 +443,19 @@ def _gh_dispatch(workflow_file: str) -> int:
         raise HTTPException(status_code=502, detail=f"dispatch 실패: {str(e)[:200]}")
 
 
+def _local_refresh(args: list[str]) -> int:
+    """inhouse(고정 IP·서버): refresh.py 를 로컬 백그라운드 프로세스로 실행 — GitHub Actions dispatch 대체.
+       env(WAREHOUSE_CACHE·DATABRICKS_*)는 부모(서비스) 프로세스에서 상속. 산출은 같은 로컬 캐시에 원자적 교체."""
+    import subprocess
+    import sys as _sys
+    log = open(os.path.join(APP_DIR, "refresh.log"), "a", encoding="utf-8")
+    p = subprocess.Popen(
+        [_sys.executable, os.path.join(APP_DIR, "refresh.py"), *args],
+        cwd=APP_DIR, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+    )
+    return p.pid
+
+
 # ----------------------------------------------------------------- 사용자별 화면 설정(뷰)
 class PrefsBody(BaseModel):
     grids: dict | None = None          # {표키: AG Grid columnState[]} — 열 너비·순서·숨김·정렬·고정
@@ -473,11 +486,16 @@ def delete_prefs(user: str = Depends(require_writer)):
 
 @app.post("/api/refresh/snapshot")
 def refresh_snapshot_ep(_: str = Depends(require_writer)):
-    """재고 REFRESH — refresh-stock.yml dispatch(위탁 실시간 재고+STO 이동 재빌드 → GCS → 다음 조회 반영).
-       Cloud Run 4Gi OOM 회피 위해 무거운 재빌드는 GitHub Actions(16GB)에서 수행."""
-    code = _gh_dispatch(_GH_WORKFLOWS["stock"])
+    """재고 REFRESH — 위탁 실시간 재고+STO 이동 재빌드 → 캐시 교체 → 다음 조회 반영.
+       GH_DISPATCH_TOKEN 이 있으면(Cloud Run) GitHub Actions(16GB)로 dispatch,
+       없으면(inhouse 서버) 로컬에서 refresh.py --stock 백그라운드 실행."""
+    if os.environ.get("GH_DISPATCH_TOKEN", "").strip():
+        code = _gh_dispatch(_GH_WORKFLOWS["stock"])
+        store.mark_stock_refresh_requested(_)
+        return {"ok": True, "status": code, "message": "재고 갱신 시작 — 완료되면 이 줄에 표시됩니다"}
+    pid = _local_refresh(["--stock"])
     store.mark_stock_refresh_requested(_)     # 진행 상태 판정 기준점(파켓 mtime 이 이 시각을 넘으면 완료)
-    return {"ok": True, "status": code, "message": "재고 갱신 시작 — 완료되면 이 줄에 표시됩니다"}
+    return {"ok": True, "pid": pid, "message": "재고 갱신 시작 — 완료되면 이 줄에 표시됩니다"}
 
 
 # ----------------------------------------------------------------- Cron 갱신 (Cloud Scheduler)

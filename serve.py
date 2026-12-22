@@ -7,6 +7,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import secrets_boot  # noqa: F401,E402  (env 주입: api/store/db import 전에 실행되어야 함)
+
 import uvicorn
 from api import app
 

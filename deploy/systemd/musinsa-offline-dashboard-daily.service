@@ -1,0 +1,16 @@
+[Unit]
+Description=musinsa-offline-dashboard daily full + snapshots refresh
+After=network-online.target
+OnFailure=musinsa-offline-dashboard-alert@%n.service
+
+[Service]
+Type=oneshot
+User=ec2-user
+WorkingDirectory=/opt/musinsa-offline-dashboard
+Environment=WAREHOUSE_CACHE=/opt/musinsa-offline-dashboard/cache
+Environment=APP_SECRET_ID=app/musinsa-offline-dashboard/env
+Environment=AWS_REGION=ap-northeast-2
+ExecStart=/opt/musinsa-offline-dashboard/.venv/bin/python /opt/musinsa-offline-dashboard/refresh.py --snapshots
+TimeoutStartSec=1800
+StandardOutput=append:/opt/musinsa-offline-dashboard/refresh.log
+StandardError=append:/opt/musinsa-offline-dashboard/refresh.log

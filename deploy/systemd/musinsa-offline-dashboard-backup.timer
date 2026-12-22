@@ -1,0 +1,8 @@
+[Unit]
+Description=musinsa-offline-dashboard state backup timer (hourly :17)
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+
+[Install]
+WantedBy=timers.target

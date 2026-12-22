@@ -17,6 +17,7 @@ from __future__ import annotations
 import sys
 import datetime as dt
 
+import secrets_boot  # noqa: F401  (타이머/수동 실행 시 DATABRICKS_* 등 env 주입 — store import 전에)
 import store
 
 

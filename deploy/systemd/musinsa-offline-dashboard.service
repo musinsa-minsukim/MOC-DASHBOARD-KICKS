@@ -1,0 +1,23 @@
+[Unit]
+Description=musinsa-offline-dashboard web (FastAPI/uvicorn :8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/opt/musinsa-offline-dashboard
+Environment=APP_ENV=prod
+Environment=PORT=8080
+Environment=WAREHOUSE_CACHE=/opt/musinsa-offline-dashboard/cache
+Environment=GOOGLE_HD=musinsa.com
+Environment=APP_SECRET_ID=app/musinsa-offline-dashboard/env
+Environment=AWS_REGION=ap-northeast-2
+ExecStart=/opt/musinsa-offline-dashboard/.venv/bin/python /opt/musinsa-offline-dashboard/serve.py
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/musinsa-offline-dashboard/run.log
+StandardError=append:/opt/musinsa-offline-dashboard/run.log
+
+[Install]
+WantedBy=multi-user.target

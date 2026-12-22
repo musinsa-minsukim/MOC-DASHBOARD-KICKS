@@ -1,0 +1,12 @@
+streamlit==1.58.0
+databricks-sql-connector==4.3.0
+pandas==3.0.3
+plotly==6.8.0
+truststore==0.10.4
+duckdb==1.5.4
+streamlit-authenticator==0.4.2
+PyYAML==6.0.3
+fastapi>=0.138.1
+uvicorn[standard]>=0.49.0
+google-auth>=2.0
+requests>=2.28

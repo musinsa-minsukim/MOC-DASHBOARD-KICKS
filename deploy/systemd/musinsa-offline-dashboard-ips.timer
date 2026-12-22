@@ -1,0 +1,8 @@
+[Unit]
+Description=musinsa-offline-dashboard IPS refresh timer (05:30 KST)
+
+[Timer]
+OnCalendar=*-*-* 05:30:00 Asia/Seoul
+
+[Install]
+WantedBy=timers.target
