@@ -30,6 +30,7 @@ META = "_meta.json"
 SALES_FILES = ("sales", "receipts", "sales_option")   # 증분이라 지난 파일을 이어 써야 한다
 HOURLY_WINDOW_DAYS = 7
 IO_TIMEOUT = 900                                       # 큰 파일(goods_master 300MB 등) 올리고 내릴 때
+SLACK_SECRET = ("scm-hub-portal", "slack_dashboard")   # 실패 알림 웹훅 주소(Databricks 비밀값). 없으면 알림 없이 지나간다
 
 
 # ------------------------------------------------------------------ streamlit 없이 db.py 쓰기
@@ -169,8 +170,40 @@ def _plan(store, kind: str):
     raise ValueError(f"모르는 kind: {kind!r} (sales | daily | stock | ips | full | snap:이름,이름)")
 
 
+# ------------------------------------------------------------------ 실패 알림(Slack)
+def _notify_failure(dbutils, kind: str, err: BaseException) -> None:
+    """실패를 Slack 웹훅으로 알린다. 알림이 안 가도 갱신 결과에는 영향을 주지 않는다(전부 삼킨다).
+       이 코드가 돌기 전의 실패(실행 환경·패키지 설치)는 못 잡는다 → Job 의 메일 알림도 같이 켜 둔다."""
+    try:
+        url = (dbutils.secrets.get(*SLACK_SECRET) or "").strip()
+    except Exception:  # noqa: BLE001 — 비밀값을 아직 안 넣은 경우
+        return
+    if not url.startswith("https://"):
+        return
+    try:
+        import urllib.request
+        when = time.strftime("%m-%d %H:%M", time.gmtime(time.time() + 9 * 3600))
+        text = (f":rotating_light: 대시보드 데이터 갱신 실패 (master-dashboard · kind={kind} · {when} KST)\n"
+                f"{type(err).__name__}: {str(err)[:900]}\n"
+                "끝난 단계의 자료는 올라가 있습니다. Databricks 작업 실행 기록에서 출력을 확인하세요.")
+        req = urllib.request.Request(url, data=json.dumps({"text": text}).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=10).read()
+        print("실패 알림 보냄(Slack)", flush=True)
+    except Exception as e:  # noqa: BLE001
+        print(f"실패 알림 못 보냄: {type(e).__name__}", flush=True)   # 주소가 섞이지 않게 종류만 찍는다
+
+
 def main(spark, dbutils, bucket, kind: str = "sales") -> dict:
     kind = (kind or "sales").strip()
+    try:
+        return _run(spark, dbutils, bucket, kind)
+    except Exception as e:  # noqa: BLE001
+        _notify_failure(dbutils, kind, e)
+        raise
+
+
+def _run(spark, dbutils, bucket, kind: str) -> dict:
     t_all = time.time()
     cache = tempfile.mkdtemp(prefix="mok-dashboard-cache-")
     os.environ["WAREHOUSE_CACHE"] = cache          # store 는 불러올 때 이 값을 굳힌다 → import 전에 정한다

@@ -66,3 +66,9 @@ GitHub 의 `refresh.yml`·`refresh-ips.yml`·`refresh-stock.yml` 예약은 코�
 ## 로컬에서 미리 돌려 보기
 가짜 버킷(폴더)과 실제 조회로 시험할 수 있다. 2026-12-24 `snap:target_daily,footfall` 27초 통과
 (지난 파일 이어 쓰기, `_meta.json` 합치기, 화면이 쓰는 `floor_map.json` 미변경 확인).
+
+## 실패 알림 (Slack)
+
+`dbx_job.py` 가 실패하면 Slack 웹훅으로 알린다. 웹훅 주소는 Databricks 비밀값 scope `scm-hub-portal`, key `slack_dashboard`.
+비밀값이 없으면 알림 없이 지나간다. 노트북이 시작도 못 한 실패(실행 환경·패키지 설치)는 못 잡으므로 Job 의 메일 알림도 같이 켜 둔다.
+웹훅 주소를 바꾸려면 같은 key 로 다시 등록하면 된다(코드 수정 없음).
