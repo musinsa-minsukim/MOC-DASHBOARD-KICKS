@@ -1074,6 +1074,9 @@ def _ips_wk(tbl: str, expr: str, alias: str) -> str:
 
 
 def _ips_build_sql(p1700: list[str], purb: list[str]) -> str:
+    # ⚠️ stk_raw 의 주차 표시 열(d_w0~d_w3, d_base_mon): 재고 집계 식 안에 (SELECT w0 FROM wk) 같은
+    #    스칼라 서브쿼리를 두면 SQL 웨어하우스가 INTERNAL_ERROR_ATTRIBUTE_NOT_FOUND(isEmpty#…) 로 실패한다
+    #    (2026-12-24 실측, 재시도해도 동일). wk 는 1행이고 stk_raw 가 이미 CROSS JOIN 하므로 값은 같다.
     P1700 = _ips_qlist(p1700)
     PURB = _ips_qlist(purb)
     EXTRA = _ips_qlist(IPS_EXTRA_COM_LIST)
@@ -1177,6 +1180,11 @@ stk_raw AS (
   SELECT tg.brand_id, h.biz_type, h.com_id,
     CASE WHEN ({PAIRS})
            OR h.storage_loc_cd IN ({P1700}) THEN 1 ELSE 0 END AS is_store,
+    CASE WHEN h.base_date=wk.w0 THEN 1 ELSE 0 END AS d_w0,
+    CASE WHEN h.base_date=wk.w1 THEN 1 ELSE 0 END AS d_w1,
+    CASE WHEN h.base_date=wk.w2 THEN 1 ELSE 0 END AS d_w2,
+    CASE WHEN h.base_date=wk.w3 THEN 1 ELSE 0 END AS d_w3,
+    CASE WHEN h.base_date=wk.base_mon THEN 1 ELSE 0 END AS d_base_mon,
     h.base_date, h.end_stock_qty
   FROM team.sales.dsh_sku_stock_history_by_storage h
   JOIN target_goods tg ON h.product_no=tg.product_no
@@ -1198,28 +1206,28 @@ axis AS (
 ),
 con_stk AS (
   SELECT brand_id,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) THEN end_stock_qty ELSE 0 END) AS total_cur,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_cur,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=0 THEN end_stock_qty ELSE 0 END) AS logi_cur,
-    SUM(CASE WHEN base_date=(SELECT base_mon FROM wk) THEN end_stock_qty ELSE 0 END) AS total_base,
-    SUM(CASE WHEN base_date=(SELECT base_mon FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_base,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w0,
-    SUM(CASE WHEN base_date=(SELECT w1 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w1,
-    SUM(CASE WHEN base_date=(SELECT w2 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w2,
-    SUM(CASE WHEN base_date=(SELECT w3 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w3
+    SUM(CASE WHEN d_w0=1 THEN end_stock_qty ELSE 0 END) AS total_cur,
+    SUM(CASE WHEN d_w0=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_cur,
+    SUM(CASE WHEN d_w0=1 AND is_store=0 THEN end_stock_qty ELSE 0 END) AS logi_cur,
+    SUM(CASE WHEN d_base_mon=1 THEN end_stock_qty ELSE 0 END) AS total_base,
+    SUM(CASE WHEN d_base_mon=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_base,
+    SUM(CASE WHEN d_w0=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w0,
+    SUM(CASE WHEN d_w1=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w1,
+    SUM(CASE WHEN d_w2=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w2,
+    SUM(CASE WHEN d_w3=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w3
   FROM stk_raw WHERE biz_type IN ('3P','MFS') GROUP BY brand_id
 ),
 pur_stk AS (
   SELECT brand_id,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) THEN end_stock_qty ELSE 0 END) AS total_cur,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_cur,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=0 THEN end_stock_qty ELSE 0 END) AS logi_cur,
-    SUM(CASE WHEN base_date=(SELECT base_mon FROM wk) THEN end_stock_qty ELSE 0 END) AS total_base,
-    SUM(CASE WHEN base_date=(SELECT base_mon FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_base,
-    SUM(CASE WHEN base_date=(SELECT w0 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w0,
-    SUM(CASE WHEN base_date=(SELECT w1 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w1,
-    SUM(CASE WHEN base_date=(SELECT w2 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w2,
-    SUM(CASE WHEN base_date=(SELECT w3 FROM wk) AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w3
+    SUM(CASE WHEN d_w0=1 THEN end_stock_qty ELSE 0 END) AS total_cur,
+    SUM(CASE WHEN d_w0=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_cur,
+    SUM(CASE WHEN d_w0=1 AND is_store=0 THEN end_stock_qty ELSE 0 END) AS logi_cur,
+    SUM(CASE WHEN d_base_mon=1 THEN end_stock_qty ELSE 0 END) AS total_base,
+    SUM(CASE WHEN d_base_mon=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS store_base,
+    SUM(CASE WHEN d_w0=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w0,
+    SUM(CASE WHEN d_w1=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w1,
+    SUM(CASE WHEN d_w2=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w2,
+    SUM(CASE WHEN d_w3=1 AND is_store=1 THEN end_stock_qty ELSE 0 END) AS st_w3
   FROM stk_raw WHERE biz_type='1P' GROUP BY brand_id
 ),
 goods_agg AS (SELECT brand_id, MAX(brand_nm) AS brand_nm, ROUND(AVG(NULLIF(normal_price,0))) AS normal_price FROM goods_scope GROUP BY brand_id),
@@ -1232,7 +1240,7 @@ con_stock_src AS (
   GROUP BY s.brand, s.com_id
 ),
 con_price AS (SELECT brand_id, ROUND(AVG(avg_price)) AS normal_price FROM con_stock_src WHERE avg_price>0 GROUP BY brand_id),
-rep_pur AS (SELECT brand_id, com_id FROM (SELECT brand_id, com_id, ROW_NUMBER() OVER (PARTITION BY brand_id ORDER BY SUM(end_stock_qty) DESC) rn FROM stk_raw WHERE biz_type='1P' AND base_date=(SELECT w0 FROM wk) GROUP BY brand_id, com_id) WHERE rn=1),
+rep_pur AS (SELECT brand_id, com_id FROM (SELECT brand_id, com_id, ROW_NUMBER() OVER (PARTITION BY brand_id ORDER BY SUM(end_stock_qty) DESC) rn FROM stk_raw WHERE biz_type='1P' AND d_w0=1 GROUP BY brand_id, com_id) WHERE rn=1),
 rep_con AS (SELECT brand_id, com_id FROM (SELECT brand_id, com_id, ROW_NUMBER() OVER (PARTITION BY brand_id ORDER BY sellable_qty DESC) rn FROM con_stock_src WHERE COALESCE(com_id,'') NOT IN ({EXCLUDE})) WHERE rn=1),
 con_rows AS (
   SELECT COALESCE(rh.hier, o.hier) AS sil, '위탁' AS gubun, CAST(a.brand_id AS STRING) AS brand_code,

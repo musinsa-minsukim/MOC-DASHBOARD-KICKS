@@ -400,7 +400,7 @@ def _refresh_moved_to_databricks() -> None:
     if os.environ.get("K_SERVICE") and os.environ.get("ALLOW_DIRECT_REFRESH") != "1":
         raise HTTPException(status_code=409, detail=(
             "데이터 갱신은 Databricks 예약 작업이 합니다(판매 매시 40분 · 전체 매일 07시). "
-            "지금 바로 갱신하려면 Databricks 의 dashboard-refresh 작업을 실행하세요."))
+            "지금 바로 갱신하려면 Databricks 의 master-dashboard 작업을 실행하세요."))
 
 
 @app.post("/api/refresh/sales")

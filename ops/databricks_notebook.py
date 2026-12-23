@@ -1,8 +1,8 @@
 # Databricks notebook source
 # 무신사 오프라인 대시보드 데이터 갱신 — Databricks Job 용 노트북.
 #   Job 두 개가 이 노트북 하나를 kind 값만 바꿔 쓴다.
-#     dashboard-refresh-sales : kind=sales  매시 40분(08~23시)   cron  0 40 8-23 * * ?   Asia/Seoul
-#     dashboard-refresh-daily : kind=daily  매일 07:00           cron  0 0 7 * * ?       Asia/Seoul
+#     master-dashboard-sales : kind=sales  매시 40분(08~23시)   cron  0 40 8-23 * * ?   Asia/Seoul
+#     master-dashboard-daily : kind=daily  매일 07:00           cron  0 0 7 * * ?       Asia/Seoul
 #   손으로 돌릴 때는 위쪽 kind 칸에 stock / ips / full / snap:이름,이름 도 넣을 수 있다.
 # 구글 서비스 계정 키는 SCM-HUB 포털이 쓰는 비밀값(scm-hub-portal / gsa)을 같이 쓴다. 값은 노트북에 적지 않는다.
 

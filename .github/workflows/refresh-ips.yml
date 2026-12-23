@@ -8,7 +8,7 @@ name: Refresh IPS (daily)
 # 흐름: _meta.json만 내려받기 → refresh.py --ips (ips·ips_goods parquet 재생성) → GCS 업로드 → 슬랙(실패시).
 
 # ⛔ 2026-12-24: 예약 실행 끔(Databricks IP 허용 목록 → GitHub 러너에서 조회 불가).
-#    지금은 Databricks Job(dashboard-refresh-daily)이 IPS 까지 갱신한다. 손으로는 노트북 kind=ips.
+#    지금은 Databricks Job(master-dashboard-daily)이 IPS 까지 갱신한다. 손으로는 노트북 kind=ips.
 on:
   workflow_dispatch: {}
 

@@ -28,7 +28,7 @@ gcloud storage buckets add-iam-policy-binding gs://mok-dashboard-500710-dash-cac
 단계 마지막 줄(`올림: gs://…/_job/app.tgz`)에 실제 이름이 찍힌다. 다르면 위 명령과 노트북의 `BUCKET` 을 그 값으로 바꾼다.
 
 ### 2) 노트북 만들기 (Databricks)
-`ops/databricks_notebook.py` 내용을 새 노트북에 두 칸으로 붙여 넣는다(첫 칸 `%pip …`, 둘째 칸 나머지). 이름 `dashboard-refresh`.
+`ops/databricks_notebook.py` 내용을 새 노트북에 두 칸으로 붙여 넣는다(첫 칸 `%pip …`, 둘째 칸 나머지). 이름 `master-dashboard`.
 - 위쪽 `kind` 칸에 `sales` 를 넣고 Run all → "올린 파일 N개" 가 나오면 성공. 화면에서 판매 기준 시각이 바뀌었는지 본다.
 - 이어서 `kind` = `daily` 로 한 번 돌린다(전체, 오래 걸림). **메모리 16GB 이상**인 실행 환경을 고른다
   (상품 마스터가 600만 행이라 4GB 에서는 죽은 적이 있다).
@@ -36,8 +36,8 @@ gcloud storage buckets add-iam-policy-binding gs://mok-dashboard-500710-dash-cac
 ### 3) 예약 (Databricks Workflows, Job 두 개 — 같은 노트북, kind 만 다름)
 | Job | 매개변수 | 예약(Quartz cron, Asia/Seoul) |
 |---|---|---|
-| `dashboard-refresh-sales` | `kind` = `sales` | `0 40 8-23 * * ?` (08~23시 매시 40분) |
-| `dashboard-refresh-daily` | `kind` = `daily` | `0 0 7 * * ?` (매일 07:00) |
+| `master-dashboard-sales` | `kind` = `sales` | `0 40 8-23 * * ?` (08~23시 매시 40분) |
+| `master-dashboard-daily` | `kind` = `daily` | `0 0 7 * * ?` (매일 07:00) |
 
 각 Job 에서 "실패 시 알림"(메일)을 켠다. 한 단계라도 실패하면 Job 이 실패로 끝난다(끝난 단계의 자료는 이미 올라가 있다).
 

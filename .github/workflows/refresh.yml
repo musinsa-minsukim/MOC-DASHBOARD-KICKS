@@ -7,7 +7,7 @@ name: Refresh data (daily full)
 #    이 워크플로 도입 후 Cloud Scheduler의 mok-refresh-full 잡은 pause 하세요(중복 방지).
 
 # ⛔ 2026-12-24: 예약 실행 끔. 2026-12-21 부터 Databricks 가 허용 IP 에서만 접속돼 GitHub 러너에서는 조회가 막힌다.
-#    지금은 Databricks Job(dashboard-refresh-daily, 매일 07:00 — ops/databricks_notebook.py)이 같은 일을 한다.
+#    지금은 Databricks Job(master-dashboard-daily, 매일 07:00 — ops/databricks_notebook.py)이 같은 일을 한다.
 #    파일은 손으로 돌려 보는 용도로만 남겨 둔다(허용 IP 가 아니면 실패한다).
 on:
   workflow_dispatch:
