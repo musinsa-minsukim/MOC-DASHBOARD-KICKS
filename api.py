@@ -392,9 +392,21 @@ def _run_sales_refresh():
         _refresh["finished_at"] = store.now_kst_min()
 
 
+def _refresh_moved_to_databricks() -> None:
+    """Cloud Run 에서는 수동 갱신을 받지 않는다.
+       2026-12-21 부터 Databricks 는 허용 IP 에서만 접속돼 Cloud Run·GitHub 러너의 조회가 막힌다 →
+       갱신은 Databricks Job(dbx_job.py)이 버킷에 밀어 넣는다. 버튼이 조용히 실패하는 대신 이유를 알려 준다.
+       (K_SERVICE = Cloud Run 이 넣는 값. 사내 서버·로컬은 해당 없음. 허용 IP 를 받게 되면 ALLOW_DIRECT_REFRESH=1)"""
+    if os.environ.get("K_SERVICE") and os.environ.get("ALLOW_DIRECT_REFRESH") != "1":
+        raise HTTPException(status_code=409, detail=(
+            "데이터 갱신은 Databricks 예약 작업이 합니다(판매 매시 40분 · 전체 매일 07시). "
+            "지금 바로 갱신하려면 Databricks 의 dashboard-refresh 작업을 실행하세요."))
+
+
 @app.post("/api/refresh/sales")
 def refresh_sales_ep(_: str = Depends(require_writer), __: None = Depends(require_ready)):
     """판매 데이터 증분 갱신을 백엔드에서 실행(백그라운드 스레드, 동시 1회). 진행상황은 /api/status."""
+    _refresh_moved_to_databricks()
     if _refresh["running"]:
         return {"started": False, "running": True}
     threading.Thread(target=_run_sales_refresh, daemon=True).start()
@@ -489,6 +501,7 @@ def refresh_snapshot_ep(_: str = Depends(require_writer)):
     """재고 REFRESH — 위탁 실시간 재고+STO 이동 재빌드 → 캐시 교체 → 다음 조회 반영.
        GH_DISPATCH_TOKEN 이 있으면(Cloud Run) GitHub Actions(16GB)로 dispatch,
        없으면(inhouse 서버) 로컬에서 refresh.py --stock 백그라운드 실행."""
+    _refresh_moved_to_databricks()
     if os.environ.get("GH_DISPATCH_TOKEN", "").strip():
         code = _gh_dispatch(_GH_WORKFLOWS["stock"])
         store.mark_stock_refresh_requested(_)

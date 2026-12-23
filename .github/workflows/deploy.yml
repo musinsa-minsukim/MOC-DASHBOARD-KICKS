@@ -55,7 +55,7 @@ jobs:
           python-version: "3.12"
 
       - name: Python syntax check (backend)   # db/api/store 등 문법오류 배포 전 차단
-        run: python -m compileall -q api.py db.py store.py drill.py cmptab.py invtab.py prodmeta.py daily.py serve.py
+        run: python -m compileall -q api.py db.py store.py drill.py cmptab.py invtab.py prodmeta.py daily.py serve.py dbx_job.py ops
 
   # ── 배포 (게이트 통과 시에만) ──────────────────────────
   deploy:
@@ -81,6 +81,14 @@ jobs:
             --project "${{ vars.GCP_PROJECT }}" \
             --region "${{ vars.GCP_REGION }}" \
             --quiet
+
+      # 데이터 갱신은 Databricks Job 이 한다(ops/databricks_notebook.py, 2026-12-21 IP 허용 목록 뒤로 밖에서는 조회 불가).
+      # 노트북은 실행할 때마다 이 묶음을 받아 쓰므로, 갱신 코드(db.py·store.py·dbx_job.py)를 고치면 push 만 하면 된다.
+      - name: Databricks Job 용 갱신 코드 올리기
+        run: |
+          tar -czf /tmp/app.tgz dbx_job.py db.py store.py
+          gcloud storage cp /tmp/app.tgz "gs://${{ vars.GCS_CACHE_BUCKET }}/_job/app.tgz" --project "${{ vars.GCP_PROJECT }}"
+          echo "올림: gs://${{ vars.GCS_CACHE_BUCKET }}/_job/app.tgz"
 
       - name: Show service URL
         run: |

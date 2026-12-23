@@ -5,9 +5,9 @@ name: Refresh stock (heavy)
 # 흐름: _meta.json 내려받기 → refresh.py --stock (parquet 재생성) → GCS 업로드 → 슬랙(실패시).
 # 트리거: 스케줄(하루 3회, 영업시간대) + 재고 REFRESH 버튼(workflow_dispatch).
 
+# ⛔ 2026-12-24: 예약 실행 끔(Databricks IP 허용 목록 → GitHub 러너에서 조회 불가).
+#    지금은 Databricks Job(dashboard-refresh-daily, 매일 07:00)이 재고·매장 이동까지 갱신한다. 손으로는 노트북 kind=stock.
 on:
-  schedule:
-    - cron: "0 1,7,13 * * *"    # 10:00 / 16:00 / 22:00 KST (영업시간 중 위탁 입고확정 반영)
   workflow_dispatch: {}
 
 permissions:
